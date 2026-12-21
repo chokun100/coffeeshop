@@ -2,97 +2,164 @@
 
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Pencil, Trash2, Image as ImageIcon, Plus, Search, Filter, X } from "lucide-react";
+import {
+  Pencil,
+  Trash2,
+  Image as ImageIcon,
+  Plus,
+  Search,
+  Filter,
+  X,
+  ExternalLink,
+  Copy,
+} from "lucide-react";
 import TablesSettings from "./tables";
 import { useStoreSettings } from "@/store/store-settings";
 
 type MenuItem = {
   id: number;
   name: string;
+  description: string | null;
   imageUrl: string | null;
   price: number;
+  categoryId: number;
   categoryName: string;
 };
 
 type MenuCategory = {
   id: number;
   name: string;
+  description: string | null;
   items: MenuItem[];
 };
 
 type SettingsSection = "details" | "print" | "tables" | "menu" | "tax" | "payments";
 
+const CURRENCY_OPTIONS = [
+  { code: "THB", label: "Thai Baht (฿)" },
+  { code: "USD", label: "US Dollar ($)" },
+  { code: "EUR", label: "Euro (€)" },
+  { code: "JPY", label: "Japanese Yen (¥)" },
+];
+
 export default function SettingsPage() {
-  const { storeName, setStoreName } = useStoreSettings();
+  const { settings, updateSettingsLocal, refreshSettings, formatCurrency } = useStoreSettings();
   const [section, setSection] = useState<SettingsSection>("details");
-  const [storeNameInput, setStoreNameInput] = useState<string>(storeName);
-  const [address, setAddress] = useState<string>("");
-  const [email, setEmail] = useState<string>("");
-  const [phone, setPhone] = useState<string>("");
-  const [enablePrint, setEnablePrint] = useState<boolean>(true);
-  const [showStoreDetails, setShowStoreDetails] = useState<boolean>(true);
-  const [showCustomerDetails, setShowCustomerDetails] = useState<boolean>(false);
-  const [printFormat, setPrintFormat] = useState<"58mm" | "80mm">("80mm");
-  const [printHeader, setPrintHeader] = useState<string>("");
-  const [printFooter, setPrintFooter] = useState<string>("");
-  const [showNotes, setShowNotes] = useState<boolean>(true);
-  const [printToken, setPrintToken] = useState<boolean>(true);
-  const [logoUrl, setLogoUrl] = useState<string>("");
+
+  // Store details
+  const [storeNameInput, setStoreNameInput] = useState(settings.storeName);
+  const [address, setAddress] = useState(settings.address);
+  const [email, setEmail] = useState(settings.email);
+  const [phone, setPhone] = useState(settings.phone);
+  const [currency, setCurrency] = useState(settings.currency);
+  const [enableQrMenu, setEnableQrMenu] = useState(settings.enableQrMenu);
+
+  // Print settings
+  const [enablePrint, setEnablePrint] = useState(settings.enablePrint);
+  const [showStoreDetails, setShowStoreDetails] = useState(settings.showStoreDetails);
+  const [showCustomerDetails, setShowCustomerDetails] = useState(settings.showCustomerDetails);
+  const [printFormat, setPrintFormat] = useState<"58mm" | "80mm">(settings.printFormat);
+  const [printHeader, setPrintHeader] = useState(settings.printHeader);
+  const [printFooter, setPrintFooter] = useState(settings.printFooter);
+  const [showNotes, setShowNotes] = useState(settings.showNotes);
+  const [printToken, setPrintToken] = useState(settings.printToken);
+  const [logoUrl, setLogoUrl] = useState(settings.logoUrl);
+
+  // Tax settings
+  const [taxRatePercent, setTaxRatePercent] = useState(settings.taxRatePercent);
+  const [taxInclusive, setTaxInclusive] = useState(settings.taxInclusive);
+
+  // Payment methods
+  const [paymentMethods, setPaymentMethods] = useState<string[]>(settings.paymentMethods);
+  const [newPaymentMethod, setNewPaymentMethod] = useState("");
+
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Menu Management State
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState<number | null>(null);
-  const [values, setValues] = useState<Record<number, string>>({});
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingName, setEditingName] = useState<string>("");
-  const [editValue, setEditValue] = useState<string>("");
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  
-  // Menu Management State
-  const [sortBy, setSortBy] = useState<'name' | 'price'>('name');
+  const [sortBy, setSortBy] = useState<"name" | "price">("name");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("all");
+
+  // Add item modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [newItem, setNewItem] = useState({
     name: "",
+    description: "",
     price: "",
     categoryId: "",
     newCategoryName: "",
+    imageUrl: "",
   });
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
 
-  const formatCurrency = (n: number) =>
-    new Intl.NumberFormat("th-TH", {
-      style: "currency",
-      currency: "THB",
-      minimumFractionDigits: 2,
-    }).format(n);
+  // Edit item modal
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    description: "",
+    price: "",
+    categoryId: "",
+    imageUrl: "",
+  });
+
+  // Delete item confirmation
+  const [deletingItem, setDeletingItem] = useState<MenuItem | null>(null);
+
+  const [uploading, setUploading] = useState(false);
+  const addFileInputRef = useRef<HTMLInputElement | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sync form state whenever settings load from context
+  useEffect(() => {
+    setStoreNameInput(settings.storeName);
+    setAddress(settings.address);
+    setEmail(settings.email);
+    setPhone(settings.phone);
+    setCurrency(settings.currency);
+    setEnableQrMenu(settings.enableQrMenu);
+    setEnablePrint(settings.enablePrint);
+    setShowStoreDetails(settings.showStoreDetails);
+    setShowCustomerDetails(settings.showCustomerDetails);
+    setPrintFormat(settings.printFormat);
+    setPrintHeader(settings.printHeader);
+    setPrintFooter(settings.printFooter);
+    setShowNotes(settings.showNotes);
+    setPrintToken(settings.printToken);
+    setLogoUrl(settings.logoUrl);
+    setTaxRatePercent(settings.taxRatePercent);
+    setTaxInclusive(settings.taxInclusive);
+    setPaymentMethods(settings.paymentMethods);
+  }, [settings]);
 
   const fetchMenu = () => {
     setLoading(true);
-    fetch("/api/shop/menu")
+    fetch("/api/shop/menu", { cache: "no-store" })
       .then((res) => res.json())
       .then((body) => {
         const cats: MenuCategory[] = (body?.data?.categories || []).map((c: any) => ({
           id: c.id,
           name: c.name,
+          description: c.description || null,
           items: (c.items || []).map((it: any) => ({
             id: it.id,
             name: it.name,
+            description: it.description || null,
             imageUrl: it.imageUrl || null,
             price: (it.priceCents ?? 0) / 100,
+            categoryId: c.id,
             categoryName: c.name,
           })),
         }));
         setCategories(cats);
-        const v: Record<number, string> = {};
-        for (const cat of cats) {
-          for (const it of cat.items) v[it.id] = it.imageUrl || "";
-        }
-        setValues(v);
       })
+      .catch(() => toast.error("Failed to load menu"))
       .finally(() => setLoading(false));
   };
 
@@ -100,104 +167,180 @@ export default function SettingsPage() {
     fetchMenu();
   }, []);
 
-  // Load store details (name, address, phone) from API
-  useEffect(() => {
-    fetch("/api/shop/settings")
-      .then((res) => res.json())
-      .then((body) => {
-        const settings = body?.data?.settings || {};
-        const nameFromDb: string | undefined = settings.storeName;
-        const addressFromDb: string | undefined = settings.address ?? undefined;
-        const emailFromDb: string | undefined = settings.email ?? undefined;
-        const phoneFromDb: string | undefined = settings.phone ?? undefined;
-        const enablePrintFromDb: boolean | undefined = settings.enablePrint ?? undefined;
-        const showStoreFromDb: boolean | undefined = settings.showStoreDetails ?? undefined;
-        const showCustomerFromDb: boolean | undefined = settings.showCustomerDetails ?? undefined;
-        const printFormatFromDb: string | undefined = settings.printFormat ?? undefined;
-        const printHeaderFromDb: string | undefined = settings.printHeader ?? undefined;
-        const printFooterFromDb: string | undefined = settings.printFooter ?? undefined;
-        const showNotesFromDb: boolean | undefined = settings.showNotes ?? undefined;
-        const printTokenFromDb: boolean | undefined = settings.printToken ?? undefined;
-        const logoUrlFromDb: string | undefined = settings.logoUrl ?? undefined;
-        if (nameFromDb && nameFromDb.trim()) {
-          const normalized = nameFromDb.trim();
-          setStoreName(normalized);
-          setStoreNameInput(normalized);
-        }
-        if (typeof addressFromDb === "string") {
-          setAddress(addressFromDb);
-        }
-        if (typeof emailFromDb === "string") {
-          setEmail(emailFromDb);
-        }
-        if (typeof phoneFromDb === "string") {
-          setPhone(phoneFromDb);
-        }
-        if (typeof enablePrintFromDb === "boolean") setEnablePrint(enablePrintFromDb);
-        if (typeof showStoreFromDb === "boolean") setShowStoreDetails(showStoreFromDb);
-        if (typeof showCustomerFromDb === "boolean") setShowCustomerDetails(showCustomerFromDb);
-        if (printFormatFromDb === "58mm" || printFormatFromDb === "80mm") setPrintFormat(printFormatFromDb);
-        if (typeof printHeaderFromDb === "string") setPrintHeader(printHeaderFromDb);
-        if (typeof printFooterFromDb === "string") setPrintFooter(printFooterFromDb);
-        if (typeof showNotesFromDb === "boolean") setShowNotes(showNotesFromDb);
-        if (typeof printTokenFromDb === "boolean") setPrintToken(printTokenFromDb);
-        if (typeof logoUrlFromDb === "string") setLogoUrl(logoUrlFromDb);
-      })
-      .catch(() => {
-        // ignore, UI will fall back to current context/local values
-      });
-  }, [setStoreName]);
-
-  const save = async (id: number, newUrl?: string) => {
-    setSavingId(id);
+  const uploadImage = async (file: File): Promise<string | null> => {
+    setUploading(true);
     try {
-      const imageUrl = (newUrl ?? values[id])?.trim() || null;
-      await fetch(`/api/shop/menu/items/${id}/image`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl }),
-      });
-      setCategories((prev) =>
-        prev.map((cat) => ({
-          ...cat,
-          items: cat.items.map((it) => (it.id === id ? { ...it, imageUrl } : it)),
-        })),
-      );
-      setValues((prev) => ({ ...prev, [id]: imageUrl || "" }));
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  const clearImage = async (id: number) => {
-    setValues((v) => ({ ...v, [id]: "" }));
-    await save(id, "");
-  };
-
-  const openEdit = (it: MenuItem) => {
-    setEditingId(it.id);
-    setEditingName(it.name);
-    setEditValue(values[it.id] ?? it.imageUrl ?? "");
-  };
-
-  const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setUploading(true);
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/upload/image", { method: "POST", body: fd });
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Image upload failed");
+      }
       const url = json?.data?.url as string | undefined;
       if (url) {
-        setEditValue(url);
+        toast.success("Image uploaded");
+        return url;
       }
+      return null;
+    } catch (err: any) {
+      toast.error(err?.message || "Image upload failed");
+      return null;
     } finally {
       setUploading(false);
-      e.target.value = "";
     }
   };
+
+  const saveSettingsPatch = async (patch: Record<string, any>, successMsg = "Settings saved") => {
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/shop/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to save settings");
+      }
+      await refreshSettings();
+      toast.success(successMsg);
+    } catch (err: any) {
+      updateSettingsLocal(patch);
+      toast.error(err?.message || "Failed to save settings to server");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const openEdit = (it: MenuItem) => {
+    setEditingItem(it);
+    setEditForm({
+      name: it.name,
+      description: it.description || "",
+      price: String(it.price),
+      categoryId: String(it.categoryId),
+      imageUrl: it.imageUrl || "",
+    });
+  };
+
+  const handleCreateItem = async () => {
+    const parsedPrice = parseFloat(newItem.price);
+    if (!newItem.name.trim() || isNaN(parsedPrice) || parsedPrice < 0) {
+      toast.error("Enter a valid item name and price");
+      return;
+    }
+    setUploading(true);
+    try {
+      let categoryId = newItem.categoryId;
+      if (isCreatingCategory) {
+        if (!newItem.newCategoryName.trim()) {
+          toast.error("Enter a new category name");
+          return;
+        }
+        const resCat = await fetch("/api/shop/menu/categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: newItem.newCategoryName.trim() }),
+        });
+        const jsonCat = await resCat.json();
+        if (!resCat.ok) throw new Error(jsonCat?.error || "Failed to create category");
+        categoryId = String(jsonCat.data.category.id);
+      }
+
+      if (!categoryId) {
+        toast.error("Select a category");
+        return;
+      }
+
+      const resItem = await fetch("/api/shop/menu/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newItem.name.trim(),
+          description: newItem.description.trim() || null,
+          priceCents: Math.round(parsedPrice * 100),
+          categoryId: Number(categoryId),
+          imageUrl: newItem.imageUrl.trim() || null,
+        }),
+      });
+      const jsonItem = await resItem.json();
+      if (!resItem.ok) throw new Error(jsonItem?.error || "Failed to create item");
+
+      toast.success(`Added "${newItem.name.trim()}" to menu`);
+      setShowAddModal(false);
+      setNewItem({
+        name: "",
+        description: "",
+        price: "",
+        categoryId: "",
+        newCategoryName: "",
+        imageUrl: "",
+      });
+      fetchMenu();
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to save item");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleUpdateItem = async () => {
+    if (!editingItem) return;
+    const parsedPrice = parseFloat(editForm.price);
+    if (!editForm.name.trim() || isNaN(parsedPrice) || parsedPrice < 0) {
+      toast.error("Enter a valid item name and price");
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await fetch(`/api/shop/menu/items/${editingItem.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          description: editForm.description.trim() || null,
+          priceCents: Math.round(parsedPrice * 100),
+          categoryId: Number(editForm.categoryId),
+          imageUrl: editForm.imageUrl.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to update item");
+
+      toast.success(`Updated "${editForm.name.trim()}"`);
+      setEditingItem(null);
+      fetchMenu();
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to update item");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteItem = async () => {
+    if (!deletingItem) return;
+    try {
+      const res = await fetch(`/api/shop/menu/items/${deletingItem.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete item");
+      toast.success(`Removed "${deletingItem.name}"`);
+      setDeletingItem(null);
+      fetchMenu();
+    } catch {
+      toast.error("Failed to remove menu item");
+    }
+  };
+
+  const navItems: Array<{ key: SettingsSection; label: string }> = [
+    { key: "details", label: "Details" },
+    { key: "print", label: "Print Settings" },
+    { key: "tables", label: "Tables" },
+    { key: "menu", label: "Menu Items" },
+    { key: "tax", label: "Tax Setup" },
+    { key: "payments", label: "Payment Types" },
+  ];
 
   if (loading) {
     return (
@@ -206,28 +349,40 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-6 flex gap-6">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 flex flex-col md:flex-row gap-6">
+      {/* Mobile horizontal tabs */}
+      <div className="flex md:hidden gap-2 overflow-x-auto pb-1">
+        {navItems.map((it) => (
+          <button
+            key={it.key}
+            type="button"
+            className={
+              "shrink-0 rounded-full px-3.5 py-1.5 text-sm border " +
+              (section === it.key
+                ? "bg-amber-900 text-white border-amber-900"
+                : "bg-white text-neutral-700 border-neutral-200")
+            }
+            onClick={() => setSection(it.key)}
+          >
+            {it.label}
+          </button>
+        ))}
+      </div>
+
       {/* Left settings nav */}
       <aside className="hidden md:block w-56 shrink-0">
-        <nav className="space-y-1">
-          {[
-            { key: "details", label: "Details" },
-            { key: "print", label: "Print Settings" },
-            { key: "tables", label: "Tables" },
-            { key: "menu", label: "Menu Items" },
-            { key: "tax", label: "Tax Setup" },
-            { key: "payments", label: "Payment Types" },
-          ].map((it) => (
+        <nav className="space-y-1 sticky top-6">
+          {navItems.map((it) => (
             <button
               key={it.key}
               type="button"
               className={
-                "w-full text-left rounded-lg px-3 py-2 text-sm " +
-                (section === (it.key as SettingsSection)
-                  ? "bg-neutral-100 text-neutral-900 border border-neutral-200"
+                "w-full text-left rounded-lg px-3 py-2 text-sm font-medium " +
+                (section === it.key
+                  ? "bg-amber-50 text-amber-900 border border-amber-200"
                   : "text-neutral-700 hover:bg-neutral-50 border border-transparent")
               }
-              onClick={() => setSection(it.key as SettingsSection)}
+              onClick={() => setSection(it.key)}
             >
               {it.label}
             </button>
@@ -236,18 +391,20 @@ export default function SettingsPage() {
       </aside>
 
       {/* Main content */}
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
+        {/* DETAILS */}
         {section === "details" && (
           <div className="max-w-4xl space-y-6">
             <div>
               <h1 className="text-xl font-bold text-neutral-900">Store Details</h1>
-              <p className="text-sm text-neutral-500 mt-1">Manage your store information and preferences.</p>
+              <p className="text-sm text-neutral-500 mt-1">
+                Manage your store information and preferences.
+              </p>
             </div>
 
             <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
               <div className="p-6 border-b border-neutral-100">
                 <h2 className="font-semibold text-neutral-900">General Information</h2>
-                <p className="text-sm text-neutral-500 mt-1">Basic details about your coffee shop.</p>
               </div>
               <div className="p-6 space-y-6">
                 <div className="grid gap-6 sm:grid-cols-2">
@@ -257,7 +414,7 @@ export default function SettingsPage() {
                       placeholder="e.g. Cafe Station"
                       value={storeNameInput}
                       onChange={(e) => setStoreNameInput(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200 focus:bg-white transition-colors"
+                      className="bg-neutral-50 focus:bg-white"
                     />
                   </div>
                   <div className="space-y-2">
@@ -267,7 +424,7 @@ export default function SettingsPage() {
                       placeholder="contact@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200 focus:bg-white transition-colors"
+                      className="bg-neutral-50 focus:bg-white"
                     />
                   </div>
                   <div className="space-y-2">
@@ -276,21 +433,28 @@ export default function SettingsPage() {
                       placeholder="+66 81 234 5678"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200 focus:bg-white transition-colors"
+                      className="bg-neutral-50 focus:bg-white"
                     />
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-neutral-700">Currency</label>
-                    <select className="select select-bordered w-full bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-all">
-                      <option>Thai Baht (฿)</option>
-                      <option>US Dollar ($)</option>
+                    <select
+                      className="select select-bordered w-full bg-neutral-50 focus:bg-white"
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                    >
+                      {CURRENCY_OPTIONS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-neutral-700">Address</label>
                   <textarea
-                    className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 focus:bg-white transition-colors"
+                    className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                     rows={3}
                     placeholder="123 Coffee Street, Bangkok, Thailand"
                     value={address}
@@ -303,350 +467,498 @@ export default function SettingsPage() {
             <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
               <div className="p-6 border-b border-neutral-100">
                 <h2 className="font-semibold text-neutral-900">Digital Menu & QR</h2>
-                <p className="text-sm text-neutral-500 mt-1">Settings for customer self-ordering.</p>
+                <p className="text-sm text-neutral-500 mt-1">
+                  Share a read-only digital menu with your customers.
+                </p>
               </div>
-              <div className="p-6 space-y-6">
+              <div className="p-6 space-y-4">
                 <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
                   <div>
-                    <div className="font-medium text-neutral-900">Enable QR Menu</div>
-                    <div className="text-sm text-neutral-500 mt-0.5">Allow customers to scan and view the digital menu.</div>
+                    <div className="font-medium text-neutral-900">Enable Digital Menu</div>
+                    <div className="text-sm text-neutral-500 mt-0.5">
+                      Allow customers to browse your menu at /menu.
+                    </div>
                   </div>
-                  <input type="checkbox" className="toggle toggle-success" defaultChecked />
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-success"
+                    checked={enableQrMenu}
+                    onChange={(e) => setEnableQrMenu(e.target.checked)}
+                  />
                 </div>
-                <div className="flex gap-3">
-                  <Button variant="outline" className="flex-1 bg-white hover:bg-neutral-50">
-                    Download QR Code
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    variant="outline"
+                    className="flex-1 bg-white"
+                    type="button"
+                    onClick={async () => {
+                      const url = `${window.location.origin}/menu`;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        toast.success("Copied digital menu URL to clipboard");
+                      } catch {
+                        toast.info(url);
+                      }
+                    }}
+                  >
+                    <Copy className="size-4 mr-2" /> Copy Menu Link
                   </Button>
-                  <Button variant="outline" className="flex-1 bg-white hover:bg-neutral-50">
-                    View Digital Menu
+                  <Button asChild variant="outline" className="flex-1 bg-white">
+                    <Link href={"/menu" as any}>
+                      <ExternalLink className="size-4 mr-2" /> View Digital Menu
+                    </Link>
                   </Button>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-4">
+            <div className="flex justify-end">
               <Button
-                className="bg-amber-700 hover:bg-amber-800 text-white shadow-lg shadow-amber-900/20 min-w-32"
+                className="bg-amber-700 hover:bg-amber-800 text-white min-w-32"
                 type="button"
-                onClick={async () => {
-                  const trimmed = storeNameInput.trim() || "Cafe Station";
-                  const trimmedAddress = address.trim() || null;
-                  const trimmedEmail = email.trim() || null;
-                  const trimmedPhone = phone.trim() || null;
-                  try {
-                    const res = await fetch("/api/shop/settings", {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        storeName: trimmed,
-                        address: trimmedAddress,
-                        email: trimmedEmail,
-                        phone: trimmedPhone,
-                      }),
-                    });
-                    if (!res.ok) throw new Error("Failed to save settings");
-                    const json = await res.json();
-                    const nameFromDb: string | undefined = json?.data?.settings?.storeName;
-                    const addressFromDb: string | undefined = json?.data?.settings?.address ?? undefined;
-                    const emailFromDbRes: string | undefined = json?.data?.settings?.email ?? undefined;
-                    const phoneFromDb: string | undefined = json?.data?.settings?.phone ?? undefined;
-
-                    const normalized = nameFromDb?.trim() || trimmed;
-                    setStoreName(normalized);
-                    setStoreNameInput(normalized);
-                    if (typeof addressFromDb === "string") setAddress(addressFromDb);
-                    if (typeof emailFromDbRes === "string") setEmail(emailFromDbRes);
-                    if (typeof phoneFromDb === "string") setPhone(phoneFromDb);
-                  } catch {
-                    // ถ้าเรียก API ไม่สำเร็จ ให้เก็บแค่ใน context/localStorage ไว้ใช้ชั่วคราว
-                    setStoreName(trimmed);
-                    setStoreNameInput(trimmed);
-                    setAddress(address.trim());
-                    setEmail(email.trim());
-                    setPhone(phone.trim());
-                  }
-                }}
+                disabled={savingSettings}
+                onClick={() =>
+                  void saveSettingsPatch(
+                    {
+                      storeName: storeNameInput.trim() || "Cafe Station",
+                      address: address.trim() || null,
+                      email: email.trim() || null,
+                      phone: phone.trim() || null,
+                      currency,
+                      enableQrMenu,
+                    },
+                    "Store details saved",
+                  )
+                }
               >
-                Save Changes
+                {savingSettings ? "Saving..." : "Save Changes"}
               </Button>
             </div>
           </div>
         )}
 
+        {/* PRINT */}
         {section === "print" && (
           <div className="max-w-4xl space-y-6">
             <div>
               <h1 className="text-xl font-bold text-neutral-900">Print Settings</h1>
-              <p className="text-sm text-neutral-500 mt-1">Configure receipt printing and layout.</p>
+              <p className="text-sm text-neutral-500 mt-1">
+                Configure receipt printing and layout.
+              </p>
             </div>
 
-            <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-neutral-100">
-                <h2 className="font-semibold text-neutral-900">Receipt Configuration</h2>
-                <p className="text-sm text-neutral-500 mt-1">Customize how your receipts look.</p>
-              </div>
-              <div className="p-6 space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-                    <div>
-                      <div className="font-medium text-neutral-900">Enable Print</div>
-                      <div className="text-sm text-neutral-500 mt-0.5">Turn receipt printing on or off system-wide.</div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      className="toggle toggle-success"
-                      checked={enablePrint}
-                      onChange={(e) => setEnablePrint(e.target.checked)}
-                    />
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-                      <div>
-                        <div className="font-medium text-neutral-900">Show Store Details</div>
-                        <div className="text-xs text-neutral-500 mt-0.5">Include address & contact info.</div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-success toggle-sm"
-                        checked={showStoreDetails}
-                        onChange={(e) => setShowStoreDetails(e.target.checked)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-                      <div>
-                        <div className="font-medium text-neutral-900">Show Customer Details</div>
-                        <div className="text-xs text-neutral-500 mt-0.5">Include customer name/info.</div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-success toggle-sm"
-                        checked={showCustomerDetails}
-                        onChange={(e) => setShowCustomerDetails(e.target.checked)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-                      <div>
-                        <div className="font-medium text-neutral-900">Show Item Notes</div>
-                        <div className="text-xs text-neutral-500 mt-0.5">Include special requests.</div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-success toggle-sm"
-                        checked={showNotes}
-                        onChange={(e) => setShowNotes(e.target.checked)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
-                      <div>
-                        <div className="font-medium text-neutral-900">Print Queue Token</div>
-                        <div className="text-xs text-neutral-500 mt-0.5">Include queue number (e.g., M01).</div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-success toggle-sm"
-                        checked={printToken}
-                        onChange={(e) => setPrintToken(e.target.checked)}
-                      />
-                    </div>
+            <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-6 space-y-6">
+              <div className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100">
+                <div>
+                  <div className="font-medium text-neutral-900">Enable Print</div>
+                  <div className="text-sm text-neutral-500 mt-0.5">
+                    Show print button on receipt pages.
                   </div>
                 </div>
-
-                <div className="pt-4 border-t border-neutral-100 space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-neutral-700">Paper Format</label>
-                    <select
-                      className="select select-bordered w-full bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-all"
-                      value={printFormat}
-                      onChange={(e) => setPrintFormat((e.target.value as "58mm" | "80mm") || "80mm")}
-                    >
-                      <option value="80mm">80mm (Standard Thermal)</option>
-                      <option value="58mm">58mm (Compact)</option>
-                    </select>
-                  </div>
-
-                  <div className="grid gap-6 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-neutral-700">Header Text</label>
-                      <textarea
-                        className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 focus:bg-white transition-colors"
-                        rows={3}
-                        placeholder="Welcome to Cafe Station"
-                        value={printHeader}
-                        onChange={(e) => setPrintHeader(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-neutral-700">Footer Text</label>
-                      <textarea
-                        className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 focus:bg-white transition-colors"
-                        rows={3}
-                        placeholder="Thank you, please come again!"
-                        value={printFooter}
-                        onChange={(e) => setPrintFooter(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
+                <input
+                  type="checkbox"
+                  className="toggle toggle-success"
+                  checked={enablePrint}
+                  onChange={(e) => setEnablePrint(e.target.checked)}
+                />
               </div>
-            </div>
 
-            <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-neutral-100">
-                <h2 className="font-semibold text-neutral-900">Receipt Branding</h2>
-                <p className="text-sm text-neutral-500 mt-1">Upload a logo to appear on your receipts.</p>
-              </div>
-              <div className="p-6">
-                <div className="flex items-start gap-6">
-                  <div className="size-24 rounded-xl border-2 border-dashed border-neutral-200 flex items-center justify-center bg-neutral-50 overflow-hidden shrink-0">
-                    {logoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={logoUrl} alt="Logo" className="max-h-full max-w-full object-contain" />
-                    ) : (
-                      <div className="text-center p-2">
-                        <ImageIcon className="size-6 text-neutral-300 mx-auto mb-1" />
-                        <span className="text-[10px] text-neutral-400">No logo</span>
-                      </div>
-                    )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100 cursor-pointer">
+                  <div>
+                    <div className="font-medium text-neutral-900">Show Store Details</div>
+                    <div className="text-xs text-neutral-500">Address & contact info</div>
                   </div>
-                  <div className="space-y-4 flex-1">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-neutral-700">Logo URL</label>
-                      <div className="flex gap-2">
-                        <Input
-                          placeholder="https://..."
-                          value={logoUrl}
-                          onChange={(e) => setLogoUrl(e.target.value)}
-                          className="bg-neutral-50 border-neutral-200 focus:bg-white"
-                        />
-                        <Button
-                          variant="outline"
-                          type="button"
-                          onClick={() => {
-                            const input = document.createElement("input");
-                            input.type = "file";
-                            input.accept = "image/*";
-                            input.onchange = async (e: any) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const fd = new FormData();
-                              fd.append("file", file);
-                              const res = await fetch("/api/upload/image", { method: "POST", body: fd });
-                              const json = await res.json();
-                              const url = json?.data?.url as string | undefined;
-                              if (url) {
-                                setLogoUrl(url);
-                              }
-                            };
-                            input.click();
-                          }}
-                        >
-                          Upload
-                        </Button>
-                      </div>
-                      <p className="text-xs text-neutral-500">
-                        Recommended size: 200x200px. Supports JPG, PNG.
-                      </p>
-                    </div>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-success toggle-sm"
+                    checked={showStoreDetails}
+                    onChange={(e) => setShowStoreDetails(e.target.checked)}
+                  />
+                </label>
+                <label className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100 cursor-pointer">
+                  <div>
+                    <div className="font-medium text-neutral-900">Show Customer Details</div>
+                    <div className="text-xs text-neutral-500">Customer name & table</div>
                   </div>
-                </div>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-success toggle-sm"
+                    checked={showCustomerDetails}
+                    onChange={(e) => setShowCustomerDetails(e.target.checked)}
+                  />
+                </label>
+                <label className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100 cursor-pointer">
+                  <div>
+                    <div className="font-medium text-neutral-900">Show Item Notes</div>
+                    <div className="text-xs text-neutral-500">Size, milk, sweetness & notes</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-success toggle-sm"
+                    checked={showNotes}
+                    onChange={(e) => setShowNotes(e.target.checked)}
+                  />
+                </label>
+                <label className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100 cursor-pointer">
+                  <div>
+                    <div className="font-medium text-neutral-900">Print Queue Token</div>
+                    <div className="text-xs text-neutral-500">Show queue number (M01)</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-success toggle-sm"
+                    checked={printToken}
+                    onChange={(e) => setPrintToken(e.target.checked)}
+                  />
+                </label>
               </div>
-            </div>
 
-            <div className="flex justify-end pt-4">
-              <Button
-                className="bg-amber-700 hover:bg-amber-800 text-white shadow-lg shadow-amber-900/20 min-w-32"
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await fetch("/api/shop/settings", {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        enablePrint,
-                        showStoreDetails,
-                        showCustomerDetails,
-                        printFormat,
-                        printHeader: printHeader.trim() || null,
-                        printFooter: printFooter.trim() || null,
-                        showNotes,
-                        printToken,
-                        logoUrl: logoUrl.trim() || null,
-                      }),
-                    });
-                    if (!res.ok) throw new Error("Failed to save settings");
-                  } catch {
-                    // ignore error, UI will keep local state
+              <div className="space-y-2 pt-2 border-t border-neutral-100">
+                <label className="text-sm font-medium text-neutral-700">Paper Format</label>
+                <select
+                  className="select select-bordered w-full bg-neutral-50 focus:bg-white"
+                  value={printFormat}
+                  onChange={(e) =>
+                    setPrintFormat((e.target.value as "58mm" | "80mm") || "80mm")
                   }
-                }}
+                >
+                  <option value="80mm">80mm (Standard Thermal)</option>
+                  <option value="58mm">58mm (Compact)</option>
+                </select>
+              </div>
+
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-neutral-700">Header Text</label>
+                  <textarea
+                    className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:bg-white"
+                    rows={3}
+                    placeholder="Welcome to Cafe Station"
+                    value={printHeader}
+                    onChange={(e) => setPrintHeader(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-neutral-700">Footer Text</label>
+                  <textarea
+                    className="flex min-h-[80px] w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:bg-white"
+                    rows={3}
+                    placeholder="Thank you, please come again!"
+                    value={printFooter}
+                    onChange={(e) => setPrintFooter(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-neutral-100 flex items-start gap-5">
+                <div className="size-20 rounded-xl border-2 border-dashed border-neutral-200 flex items-center justify-center bg-neutral-50 overflow-hidden shrink-0">
+                  {logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={logoUrl} alt="Logo" className="max-h-full max-w-full object-contain" />
+                  ) : (
+                    <ImageIcon className="size-6 text-neutral-300" />
+                  )}
+                </div>
+                <div className="flex-1 space-y-2">
+                  <label className="text-sm font-medium text-neutral-700">Receipt Logo URL</label>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="https://... or /api/uploads/..."
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      className="bg-neutral-50 focus:bg-white"
+                    />
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e: React.ChangeEvent<HTMLInputElement>) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await uploadImage(file);
+                        if (url) setLogoUrl(url);
+                        e.target.value = "";
+                      }}
+                    />
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => logoFileInputRef.current?.click()}
+                    >
+                      {uploading ? "Uploading..." : "Upload"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                className="bg-amber-700 hover:bg-amber-800 text-white min-w-32"
+                type="button"
+                disabled={savingSettings}
+                onClick={() =>
+                  void saveSettingsPatch(
+                    {
+                      enablePrint,
+                      showStoreDetails,
+                      showCustomerDetails,
+                      printFormat,
+                      printHeader: printHeader.trim() || null,
+                      printFooter: printFooter.trim() || null,
+                      showNotes,
+                      printToken,
+                      logoUrl: logoUrl.trim() || null,
+                    },
+                    "Print settings saved",
+                  )
+                }
               >
-                Save Changes
+                {savingSettings ? "Saving..." : "Save Changes"}
               </Button>
             </div>
           </div>
         )}
 
+        {/* TABLES */}
         {section === "tables" && <TablesSettings />}
 
+        {/* TAX SETUP */}
+        {section === "tax" && (
+          <div className="max-w-2xl space-y-6">
+            <div>
+              <h1 className="text-xl font-bold text-neutral-900">Tax Setup</h1>
+              <p className="text-sm text-neutral-500 mt-1">
+                Configure VAT / sales tax applied to POS orders, invoices, receipts, and reports.
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-6 space-y-5">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-neutral-700">Tax Rate (%)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={taxRatePercent}
+                  onChange={(e) =>
+                    setTaxRatePercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
+                  }
+                  className="max-w-xs bg-neutral-50 focus:bg-white"
+                />
+              </div>
+
+              <label className="flex items-center justify-between p-4 rounded-xl bg-neutral-50 border border-neutral-100 cursor-pointer">
+                <div>
+                  <div className="font-medium text-neutral-900">Prices Include Tax</div>
+                  <div className="text-xs text-neutral-500 mt-0.5">
+                    When enabled, menu prices already include tax (e.g., VAT-inclusive Thailand pricing).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="toggle toggle-success"
+                  checked={taxInclusive}
+                  onChange={(e) => setTaxInclusive(e.target.checked)}
+                />
+              </label>
+
+              <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4 text-sm text-amber-900 space-y-1">
+                <div className="font-semibold">Preview on a {formatCurrency(100)} item</div>
+                {(() => {
+                  const rate = taxRatePercent / 100;
+                  const sub = taxInclusive ? 100 / (1 + rate) : 100;
+                  const tax = taxInclusive ? 100 - sub : 100 * rate;
+                  const tot = taxInclusive ? 100 : 100 + tax;
+                  return (
+                    <div className="text-xs space-y-0.5">
+                      <div>Subtotal: {formatCurrency(sub)}</div>
+                      <div>Tax ({taxRatePercent}%): {formatCurrency(tax)}</div>
+                      <div className="font-bold">Total: {formatCurrency(tot)}</div>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                className="bg-amber-700 hover:bg-amber-800 text-white min-w-32"
+                disabled={savingSettings}
+                onClick={() =>
+                  void saveSettingsPatch(
+                    { taxRatePercent, taxInclusive },
+                    "Tax settings saved",
+                  )
+                }
+              >
+                {savingSettings ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* PAYMENT TYPES */}
+        {section === "payments" && (
+          <div className="max-w-2xl space-y-6">
+            <div>
+              <h1 className="text-xl font-bold text-neutral-900">Payment Types</h1>
+              <p className="text-sm text-neutral-500 mt-1">
+                Manage accepted payment methods shown during checkout and order settlement.
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-6 space-y-4">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Add method (e.g. LinePay, TrueMoney)"
+                  value={newPaymentMethod}
+                  onChange={(e) => setNewPaymentMethod(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const v = newPaymentMethod.trim();
+                      if (v && !paymentMethods.includes(v)) {
+                        setPaymentMethods((prev) => [...prev, v]);
+                        setNewPaymentMethod("");
+                      }
+                    }
+                  }}
+                  className="bg-neutral-50 focus:bg-white"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const v = newPaymentMethod.trim();
+                    if (!v) return;
+                    if (paymentMethods.includes(v)) {
+                      toast.info("Method already exists");
+                      return;
+                    }
+                    setPaymentMethods((prev) => [...prev, v]);
+                    setNewPaymentMethod("");
+                  }}
+                >
+                  <Plus className="size-4 mr-1" /> Add
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                {paymentMethods.map((m) => (
+                  <div
+                    key={m}
+                    className="flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2.5"
+                  >
+                    <span className="font-medium text-sm text-neutral-800">{m}</span>
+                    <button
+                      type="button"
+                      className="text-rose-500 hover:text-rose-700 p-1"
+                      onClick={() => {
+                        if (paymentMethods.length <= 1) {
+                          toast.error("Keep at least one payment method");
+                          return;
+                        }
+                        setPaymentMethods((prev) => prev.filter((x) => x !== m));
+                      }}
+                      aria-label={`Remove ${m}`}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                className="bg-amber-700 hover:bg-amber-800 text-white min-w-32"
+                disabled={savingSettings}
+                onClick={() =>
+                  void saveSettingsPatch(
+                    { paymentMethods: paymentMethods.join(",") },
+                    "Payment types saved",
+                  )
+                }
+              >
+                {savingSettings ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* MENU MANAGEMENT */}
         {section === "menu" && (
           <div className="max-w-5xl">
             <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div>
-                <h1 className="text-lg font-bold text-neutral-900">Menu Management</h1>
-                <p className="text-sm text-neutral-500">Manage your menu items, prices, and images.</p>
+                <h1 className="text-xl font-bold text-neutral-900">Menu Management</h1>
+                <p className="text-sm text-neutral-500">
+                  Add, edit, or remove menu items, categories, prices, and images.
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                 {/* Search */}
-                 <div className="relative w-full sm:w-auto">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-neutral-400" />
-                    <input 
-                        type="text"
-                        placeholder="Search items..." 
-                        className="h-9 w-full sm:w-48 rounded-md border border-neutral-200 bg-white pl-9 pr-8 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                    />
-                    {searchQuery && (
-                        <button 
-                            onClick={() => setSearchQuery("")}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-                        >
-                            <X className="size-3" />
-                        </button>
-                    )}
-                 </div>
-
-                 {/* Filter Category */}
-                 <div className="relative w-full sm:w-auto">
-                    <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-neutral-500 pointer-events-none" />
-                    <select 
-                        className="select select-bordered select-sm w-full sm:w-auto pl-8 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        value={filterCategory}
-                        onChange={(e) => setFilterCategory(e.target.value)}
+                <div className="relative w-full sm:w-auto">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-neutral-400" />
+                  <input
+                    type="text"
+                    placeholder="Search items..."
+                    className="h-9 w-full sm:w-48 rounded-md border border-neutral-200 bg-white pl-9 pr-8 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
                     >
-                        <option value="all">All Categories</option>
-                        {categories.map(c => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                    </select>
-                 </div>
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
 
-                 {/* Sort */}
-                 <select 
-                    className="select select-bordered select-sm w-full sm:w-auto bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as 'name' | 'price')}
-                 >
-                    <option value="name">Sort by Name</option>
-                    <option value="price">Sort by Price</option>
-                 </select>
-                 
-                <Button 
-                  size="sm" 
-                  className="bg-amber-700 hover:bg-amber-800 text-white shadow-sm ml-auto sm:ml-0"
+                <div className="relative">
+                  <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-neutral-500 pointer-events-none" />
+                  <select
+                    className="select select-bordered select-sm h-9 pl-8 bg-white"
+                    value={filterCategory}
+                    onChange={(e) => setFilterCategory(e.target.value)}
+                  >
+                    <option value="all">All Categories</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <select
+                  className="select select-bordered select-sm h-9 bg-white"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as "name" | "price")}
+                >
+                  <option value="name">Sort by Name</option>
+                  <option value="price">Sort by Price</option>
+                </select>
+
+                <Button
+                  size="sm"
+                  className="bg-amber-700 hover:bg-amber-800 text-white h-9"
                   onClick={() => {
-                    setNewItem({ name: "", price: "", categoryId: "", newCategoryName: "" });
-                    setIsCreatingCategory(false);
+                    setNewItem({
+                      name: "",
+                      description: "",
+                      price: "",
+                      categoryId: categories[0] ? String(categories[0].id) : "",
+                      newCategoryName: "",
+                      imageUrl: "",
+                    });
+                    setIsCreatingCategory(categories.length === 0);
                     setShowAddModal(true);
                   }}
                 >
@@ -657,128 +969,95 @@ export default function SettingsPage() {
 
             <div className="space-y-8">
               {categories.map((category) => {
-                 // Filter by category dropdown
-                 if (filterCategory !== "all" && category.id.toString() !== filterCategory) {
-                     return null;
-                 }
+                if (filterCategory !== "all" && String(category.id) !== filterCategory) {
+                  return null;
+                }
+                const filteredItems = category.items
+                  .filter((it) => it.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .sort((a, b) =>
+                    sortBy === "name" ? a.name.localeCompare(b.name) : a.price - b.price,
+                  );
 
-                 // Filter items by search query
-                 let filteredItems = category.items.filter(it => 
-                    it.name.toLowerCase().includes(searchQuery.toLowerCase())
-                 );
+                if (filteredItems.length === 0) return null;
 
-                 // Sort items
-                 filteredItems = filteredItems.sort((a, b) => {
-                    if (sortBy === 'name') return a.name.localeCompare(b.name);
-                    if (sortBy === 'price') return a.price - b.price;
-                    return 0;
-                 });
-
-                 if (filteredItems.length === 0) {
-                     // If user is searching, show empty categories if they have no matches? 
-                     // Usually better to hide empty categories in search results.
-                     return null; 
-                 }
-
-                 return (
-                <div key={category.id} className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
-                    <div className="flex items-center gap-2 pb-2 border-b border-neutral-100">
-                        <h2 className="font-semibold text-neutral-800">{category.name}</h2>
-                        <span className="text-xs font-medium px-2 py-0.5 bg-neutral-100 text-neutral-600 rounded-full">{filteredItems.length} items</span>
+                return (
+                  <div key={category.id} className="space-y-4">
+                    <div className="flex items-center gap-2 pb-2 border-b border-neutral-200">
+                      <h2 className="font-semibold text-neutral-800">{category.name}</h2>
+                      <span className="text-xs font-medium px-2 py-0.5 bg-neutral-100 text-neutral-600 rounded-full">
+                        {filteredItems.length}
+                      </span>
                     </div>
-                    
-                    <div className="grid gap-4 md:grid-cols-1 xl:grid-cols-2">
-                    {filteredItems.map((it) => {
-                        const preview = values[it.id] ?? it.imageUrl ?? "";
-                        return (
+
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      {filteredItems.map((it) => (
                         <div
-                            key={it.id}
-                            className="group relative flex items-start gap-4 p-4 rounded-2xl border border-neutral-200 bg-white transition-all hover:shadow-md hover:border-amber-200"
+                          key={it.id}
+                          className="group flex items-start gap-4 p-4 rounded-2xl border border-neutral-200 bg-white hover:shadow-md hover:border-amber-200 transition-all"
                         >
-                            <div className="relative size-24 shrink-0 rounded-xl bg-neutral-50 border border-neutral-100 overflow-hidden group-hover:border-amber-100">
-                            {preview ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                src={preview}
-                                alt=""
-                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
+                          <div className="relative size-20 shrink-0 rounded-xl bg-neutral-50 border border-neutral-100 overflow-hidden">
+                            {it.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={it.imageUrl}
+                                alt={it.name}
+                                className="h-full w-full object-cover"
+                              />
                             ) : (
-                                <div className="grid place-items-center h-full text-neutral-300">
-                                <ImageIcon className="size-8" />
-                                </div>
+                              <div className="grid place-items-center h-full text-neutral-300">
+                                <ImageIcon className="size-7" />
+                              </div>
                             )}
-                                <button
-                                    onClick={() => openEdit(it)}
-                                    className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="min-w-0">
+                                <h3 className="font-semibold text-neutral-900 truncate">
+                                  {it.name}
+                                </h3>
+                                <p className="text-sm font-medium text-amber-700 mt-0.5">
+                                  {formatCurrency(it.price)}
+                                </p>
+                                {it.description && (
+                                  <p className="text-xs text-neutral-500 line-clamp-1 mt-1">
+                                    {it.description}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-8 text-neutral-500 hover:text-amber-700 hover:bg-amber-50"
+                                  onClick={() => openEdit(it)}
+                                  title="Edit item"
                                 >
-                                    <div className="bg-white/90 p-1.5 rounded-full shadow-sm text-neutral-700">
-                                        <Pencil className="size-4" />
-                                    </div>
-                                </button>
+                                  <Pencil className="size-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-8 text-neutral-500 hover:text-rose-600 hover:bg-rose-50"
+                                  onClick={() => setDeletingItem(it)}
+                                  title="Delete item"
+                                >
+                                  <Trash2 className="size-4" />
+                                </Button>
+                              </div>
                             </div>
-
-                            <div className="flex-1 min-w-0 py-1">
-                                <div className="flex justify-between items-start gap-2">
-                                    <div>
-                                        <h3 className="font-semibold text-neutral-900 truncate text-base">{it.name}</h3>
-                                        <p className="text-sm font-medium text-amber-700 mt-0.5">{formatCurrency(it.price)}</p>
-                                    </div>
-                                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-neutral-400 hover:text-amber-700 hover:bg-amber-50"
-                                            onClick={() => openEdit(it)}
-                                            title="Edit Image"
-                                        >
-                                            <Pencil className="size-4" />
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-neutral-400 hover:text-red-600 hover:bg-red-50"
-                                            onClick={() => clearImage(it.id)}
-                                            title="Remove Image"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                                <div className="mt-3 flex items-center gap-2">
-                                   <span className="inline-flex items-center px-2 py-1 rounded-md bg-neutral-50 text-xs font-medium text-neutral-600 border border-neutral-100">
-                                     {it.categoryName}
-                                   </span>
-                                </div>
-                            </div>
+                          </div>
                         </div>
-                        );
-                    })}
+                      ))}
                     </div>
-                </div>
-                 );
+                  </div>
+                );
               })}
-              
-              {categories.length === 0 && !loading && (
-                  <div className="text-center py-12 text-neutral-400">
-                      <div className="inline-flex p-4 rounded-full bg-neutral-50 mb-3">
-                          <ImageIcon className="size-8 text-neutral-300" />
-                      </div>
-                      <p>No menu items found.</p>
-                  </div>
-              )}
 
-              {categories.length > 0 && categories.every(c => {
-                  if (filterCategory !== "all" && c.id.toString() !== filterCategory) return true;
-                  return c.items.filter(it => it.name.toLowerCase().includes(searchQuery.toLowerCase())).length === 0;
-              }) && (
-                  <div className="text-center py-12 text-neutral-400">
-                      <div className="inline-flex p-4 rounded-full bg-neutral-50 mb-3">
-                          <Search className="size-8 text-neutral-300" />
-                      </div>
-                      <p>No items match your search.</p>
-                      <Button variant="link" onClick={() => { setSearchQuery(""); setFilterCategory("all"); }}>Clear filters</Button>
-                  </div>
+              {categories.length === 0 && (
+                <div className="text-center py-12 text-neutral-400">
+                  No menu items found. Click &ldquo;Add Item&rdquo; to get started.
+                </div>
               )}
             </div>
 
@@ -787,244 +1066,327 @@ export default function SettingsPage() {
               <dialog open className="modal">
                 <div className="modal-box max-w-lg relative rounded-2xl bg-white border border-neutral-200">
                   <button
-                    className="absolute right-4 top-4 inline-grid place-items-center size-8 rounded-full bg-neutral-100 text-neutral-500 hover:bg-neutral-200 transition-colors"
+                    type="button"
+                    className="absolute right-4 top-4 inline-grid place-items-center size-8 rounded-full bg-neutral-100 text-neutral-500"
                     onClick={() => setShowAddModal(false)}
                   >
                     ✕
                   </button>
-                  
-                  <div className="mb-6">
-                    <h3 className="text-xl font-bold text-neutral-900">Add New Item</h3>
-                    <p className="text-sm text-neutral-500 mt-1">Create a new menu item for your shop.</p>
-                  </div>
+                  <h3 className="text-xl font-bold text-neutral-900">Add New Item</h3>
+                  <p className="text-sm text-neutral-500 mt-1 mb-5">
+                    Create a new menu item for your shop.
+                  </p>
 
-                  <div className="space-y-5">
+                  <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-neutral-700">Item Name</label>
-                            <Input
-                                placeholder="e.g. Iced Latte"
-                                value={newItem.name}
-                                onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
-                                className="bg-neutral-50 border-neutral-200 focus:bg-white"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-neutral-700">Price (THB)</label>
-                            <Input
-                                type="number"
-                                placeholder="0.00"
-                                value={newItem.price}
-                                onChange={(e) => setNewItem({ ...newItem, price: e.target.value })}
-                                className="bg-neutral-50 border-neutral-200 focus:bg-white"
-                            />
-                        </div>
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium text-neutral-700">Item Name</label>
+                        <Input
+                          placeholder="e.g. Iced Matcha"
+                          value={newItem.name}
+                          onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium text-neutral-700">
+                          Price ({settings.currency})
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="0.00"
+                          value={newItem.price}
+                          onChange={(e) => setNewItem({ ...newItem, price: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    <div className="space-y-2">
-                        <label className="text-sm font-medium text-neutral-700">Category</label>
-                        <select
-                            className="select select-bordered w-full bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-all"
-                            value={isCreatingCategory ? "new" : newItem.categoryId}
-                            onChange={(e) => {
-                                if (e.target.value === "new") {
-                                    setIsCreatingCategory(true);
-                                    setNewItem({ ...newItem, categoryId: "" });
-                                } else {
-                                    setIsCreatingCategory(false);
-                                    setNewItem({ ...newItem, categoryId: e.target.value });
-                                }
-                            }}
-                        >
-                            <option value="" disabled>Select a category</option>
-                            {categories.map(c => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                            <option value="new" className="font-semibold text-amber-700">+ Create New Category</option>
-                        </select>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">
+                        Description (optional)
+                      </label>
+                      <Input
+                        placeholder="Short description..."
+                        value={newItem.description}
+                        onChange={(e) => setNewItem({ ...newItem, description: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">Category</label>
+                      <select
+                        className="select select-bordered w-full bg-neutral-50"
+                        value={isCreatingCategory ? "new" : newItem.categoryId}
+                        onChange={(e) => {
+                          if (e.target.value === "new") {
+                            setIsCreatingCategory(true);
+                            setNewItem({ ...newItem, categoryId: "" });
+                          } else {
+                            setIsCreatingCategory(false);
+                            setNewItem({ ...newItem, categoryId: e.target.value });
+                          }
+                        }}
+                      >
+                        <option value="" disabled>
+                          Select a category
+                        </option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                        <option value="new">+ Create New Category</option>
+                      </select>
                     </div>
 
                     {isCreatingCategory && (
-                        <div className="space-y-2 p-4 bg-amber-50/50 rounded-xl border border-amber-100 animate-in fade-in slide-in-from-top-2">
-                            <label className="text-sm font-medium text-amber-900">New Category Name</label>
-                            <Input
-                                placeholder="e.g. Signature Drinks"
-                                value={newItem.newCategoryName}
-                                onChange={(e) => setNewItem({ ...newItem, newCategoryName: e.target.value })}
-                                className="bg-white border-amber-200 focus:border-amber-400"
-                                autoFocus
-                            />
-                        </div>
+                      <div className="space-y-1.5 p-3 bg-amber-50 rounded-xl border border-amber-100">
+                        <label className="text-sm font-medium text-amber-900">
+                          New Category Name
+                        </label>
+                        <Input
+                          placeholder="e.g. Signature Drinks"
+                          value={newItem.newCategoryName}
+                          onChange={(e) =>
+                            setNewItem({ ...newItem, newCategoryName: e.target.value })
+                          }
+                          className="bg-white"
+                        />
+                      </div>
                     )}
 
-                    <div className="space-y-2">
-                        <label className="text-sm font-medium text-neutral-700">Image (Optional)</label>
-                        <div className="flex items-center gap-3">
-                            {editValue ? (
-                                <div className="size-16 rounded-lg border border-neutral-200 overflow-hidden relative group">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src={editValue} alt="Preview" className="h-full w-full object-cover" />
-                                    <button 
-                                        onClick={() => setEditValue("")}
-                                        className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white"
-                                    >
-                                        <span className="text-xs">Remove</span>
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="size-16 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 flex items-center justify-center text-neutral-400">
-                                    <ImageIcon className="size-6" />
-                                </div>
-                            )}
-                            <div className="flex-1">
-                                <div className="flex gap-2">
-                                    <Input
-                                        placeholder="https://..."
-                                        value={editValue}
-                                        onChange={(e) => setEditValue(e.target.value)}
-                                        className="bg-neutral-50 border-neutral-200 focus:bg-white"
-                                    />
-                                    <Button
-                                        variant="outline"
-                                        type="button"
-                                        onClick={() => fileInputRef.current?.click()}
-                                        disabled={uploading}
-                                    >
-                                        Upload
-                                    </Button>
-                                </div>
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={onFileChange}
-                                />
-                            </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">
+                        Image (optional)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <div className="size-14 rounded-lg border border-neutral-200 bg-neutral-50 overflow-hidden shrink-0 flex items-center justify-center">
+                          {newItem.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={newItem.imageUrl}
+                              alt="Preview"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon className="size-5 text-neutral-300" />
+                          )}
                         </div>
+                        <Input
+                          placeholder="https://... or /api/uploads/..."
+                          value={newItem.imageUrl}
+                          onChange={(e) => setNewItem({ ...newItem, imageUrl: e.target.value })}
+                        />
+                        <input
+                          ref={addFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const url = await uploadImage(file);
+                            if (url) setNewItem((prev) => ({ ...prev, imageUrl: url }));
+                            e.target.value = "";
+                          }}
+                        />
+                        <Button
+                          variant="outline"
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => addFileInputRef.current?.click()}
+                        >
+                          Upload
+                        </Button>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="modal-action mt-8 pt-4 border-t border-neutral-100 flex justify-end gap-3">
-                    <Button variant="ghost" onClick={() => setShowAddModal(false)}>Cancel</Button>
+                  <div className="modal-action mt-6 pt-4 border-t border-neutral-100 flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setShowAddModal(false)}>
+                      Cancel
+                    </Button>
                     <Button
-                      className="bg-amber-700 hover:bg-amber-800 text-white min-w-24"
-                      disabled={uploading || !newItem.name || !newItem.price || (!newItem.categoryId && !newItem.newCategoryName)}
-                      onClick={async () => {
-                        setUploading(true);
-                        try {
-                            let categoryId = newItem.categoryId;
-                            
-                            // 1. Create category if needed
-                            if (isCreatingCategory && newItem.newCategoryName) {
-                                const resCat = await fetch("/api/shop/menu/categories", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ name: newItem.newCategoryName })
-                                });
-                                if (!resCat.ok) throw new Error("Failed to create category");
-                                const jsonCat = await resCat.json();
-                                categoryId = jsonCat.data.category.id;
-                            }
-
-                            // 2. Create Item
-                            const resItem = await fetch("/api/shop/menu/items", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                    name: newItem.name,
-                                    priceCents: Math.round(parseFloat(newItem.price) * 100),
-                                    categoryId: Number(categoryId),
-                                    imageUrl: editValue || null
-                                })
-                            });
-                            if (!resItem.ok) throw new Error("Failed to create item");
-
-                            // 3. Reset and Refresh
-                            setShowAddModal(false);
-                            setEditValue("");
-                            fetchMenu(); // Reload menu
-                        } catch (e) {
-                            console.error(e);
-                            alert("Failed to save item");
-                        } finally {
-                            setUploading(false);
-                        }
-                      }}
+                      className="bg-amber-700 hover:bg-amber-800 text-white"
+                      disabled={uploading}
+                      onClick={() => void handleCreateItem()}
                     >
                       {uploading ? "Saving..." : "Create Item"}
                     </Button>
                   </div>
                 </div>
-                <form method="dialog" className="modal-backdrop" onClick={() => setShowAddModal(false)}>
+                <form
+                  method="dialog"
+                  className="modal-backdrop"
+                  onClick={() => setShowAddModal(false)}
+                >
                   <button>close</button>
                 </form>
               </dialog>
             )}
 
-            {/* Edit modal */}
-            {editingId !== null && (
+            {/* Edit Item Modal */}
+            {editingItem && (
               <dialog open className="modal">
-                <div className="modal-box max-w-md relative rounded-2xl bg-white border border-neutral-200">
+                <div className="modal-box max-w-lg relative rounded-2xl bg-white border border-neutral-200">
                   <button
-                    className="absolute right-2 top-2 inline-grid place-items-center size-8 rounded-md border border-neutral-200 bg-white hover:bg-neutral-50"
-                    onClick={() => {
-                      setEditingId(null);
-                      setEditingName("");
-                      setEditValue("");
-                    }}
-                    aria-label="Close"
+                    type="button"
+                    className="absolute right-4 top-4 inline-grid place-items-center size-8 rounded-full bg-neutral-100 text-neutral-500"
+                    onClick={() => setEditingItem(null)}
                   >
                     ✕
                   </button>
-                  <div className="border-b border-neutral-200 pb-3 mb-4">
-                    <h3 className="font-semibold">Update Image</h3>
-                    <p className="text-sm text-neutral-400 mt-1 truncate">{editingName}</p>
-                  </div>
-                  <div className="space-y-3">
-                    <Input
-                      type="url"
-                      placeholder="https://..."
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                    />
-                    <div className="text-xs text-neutral-500">Leave empty to use default image.</div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={onFileChange}
-                    />
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploading}
+                  <h3 className="text-xl font-bold text-neutral-900">Edit Item</h3>
+                  <p className="text-sm text-neutral-500 mt-1 mb-5">{editingItem.name}</p>
+
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium text-neutral-700">Name</label>
+                        <Input
+                          value={editForm.name}
+                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium text-neutral-700">
+                          Price ({settings.currency})
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={editForm.price}
+                          onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">Description</label>
+                      <Input
+                        value={editForm.description}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, description: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">Category</label>
+                      <select
+                        className="select select-bordered w-full bg-neutral-50"
+                        value={editForm.categoryId}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, categoryId: e.target.value })
+                        }
                       >
-                        {uploading ? "Uploading..." : "Upload image"}
-                      </Button>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-neutral-700">Image</label>
+                      <div className="flex items-center gap-3">
+                        <div className="size-14 rounded-lg border border-neutral-200 bg-neutral-50 overflow-hidden shrink-0 flex items-center justify-center">
+                          {editForm.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={editForm.imageUrl}
+                              alt="Preview"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon className="size-5 text-neutral-300" />
+                          )}
+                        </div>
+                        <Input
+                          placeholder="https://... or /api/uploads/..."
+                          value={editForm.imageUrl}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, imageUrl: e.target.value })
+                          }
+                        />
+                        <input
+                          ref={editFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const url = await uploadImage(file);
+                            if (url) setEditForm((prev) => ({ ...prev, imageUrl: url }));
+                            e.target.value = "";
+                          }}
+                        />
+                        <Button
+                          variant="outline"
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => editFileInputRef.current?.click()}
+                        >
+                          Upload
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                  <div className="modal-action mt-6 -mx-6 px-6 py-4 bg-neutral-50 border-t border-neutral-200 rounded-b-2xl w-auto flex items-center gap-3 justify-end">
-                    <Button variant="outline" onClick={() => { setEditingId(null); setEditingName(""); setEditValue(""); }}>Cancel</Button>
+
+                  <div className="modal-action mt-6 pt-4 border-t border-neutral-100 flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setEditingItem(null)}>
+                      Cancel
+                    </Button>
                     <Button
-                      className="bg-amber-700 hover:bg-amber-800"
-                      disabled={savingId === editingId}
-                      onClick={async () => {
-                        if (editingId === null) return;
-                        await save(editingId, editValue);
-                        setEditingId(null);
-                        setEditingName("");
-                        setEditValue("");
-                      }}
+                      className="bg-amber-700 hover:bg-amber-800 text-white"
+                      disabled={uploading}
+                      onClick={() => void handleUpdateItem()}
                     >
-                      {savingId === editingId ? "Saving..." : "Save"}
+                      {uploading ? "Saving..." : "Save Changes"}
                     </Button>
                   </div>
                 </div>
-                <form method="dialog" className="modal-backdrop" onClick={() => { setEditingId(null); setEditingName(""); setEditValue(""); }}>
+                <form
+                  method="dialog"
+                  className="modal-backdrop"
+                  onClick={() => setEditingItem(null)}
+                >
+                  <button>close</button>
+                </form>
+              </dialog>
+            )}
+
+            {/* Delete Item Modal */}
+            {deletingItem && (
+              <dialog open className="modal">
+                <div className="modal-box max-w-sm rounded-2xl bg-white border border-neutral-200">
+                  <h3 className="font-semibold text-base text-neutral-900">
+                    Delete &ldquo;{deletingItem.name}&rdquo;?
+                  </h3>
+                  <p className="text-sm text-neutral-500 mt-1">
+                    This hides the item from the POS menu while preserving past order records.
+                  </p>
+                  <div className="modal-action mt-5 flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setDeletingItem(null)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      className="bg-rose-600 hover:bg-rose-700 text-white"
+                      onClick={() => void handleDeleteItem()}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+                <form
+                  method="dialog"
+                  className="modal-backdrop"
+                  onClick={() => setDeletingItem(null)}
+                >
                   <button>close</button>
                 </form>
               </dialog>

@@ -3,7 +3,10 @@ import { user } from "@coffeeshop/db";
 import * as jose from 'jose';
 import { randomUUID } from 'crypto';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  process.env.BETTER_AUTH_SECRET ||
+  'dev-jwt-secret-change-in-production';
 const JWT_EXPIRES_IN = '30d';
 
 export interface UserPayload {

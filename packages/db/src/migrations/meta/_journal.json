@@ -8,6 +8,20 @@
       "when": 1762638975989,
       "tag": "0000_safe_the_fury",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797698689210,
+      "tag": "0001_luxuriant_ghost_rider",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797798689210,
+      "tag": "0002_pos_enhancements",
+      "breakpoints": true
     }
   ]
 }

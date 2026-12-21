@@ -47,8 +47,8 @@ export const uploadsRouter = new Hono();
 uploadRouter.post('/image', async (c) => {
   try {
     const body = await c.req.parseBody();
-    const file = body['file'] as File | undefined;
-    if (!file) {
+    const file = body['file'];
+    if (!(file instanceof File)) {
       return createErrorResponse(c, 'No file uploaded', 400);
     }
 
@@ -58,14 +58,14 @@ uploadRouter.post('/image', async (c) => {
     }
 
     const maxSize = 5 * 1024 * 1024;
-    if ((file as any).size > maxSize) {
+    if (file.size > maxSize) {
       return createErrorResponse(c, 'File too large (max 5MB)', 400);
     }
 
     await mkdir(uploadDir, { recursive: true });
 
     const ext = extFromMime(file.type);
-    const filename = `${randomUUID()}${ext || ''}`;
+    const filename = `${randomUUID()}${ext}`;
     const filepath = path.join(uploadDir, filename);
 
     const ab = await file.arrayBuffer();
@@ -82,10 +82,13 @@ uploadRouter.post('/image', async (c) => {
 uploadsRouter.get('/:filename', async (c) => {
   try {
     const filename = c.req.param('filename');
-    if (path.basename(filename) !== filename) {
+    if (!filename || path.basename(filename) !== filename) {
       return createErrorResponse(c, 'Invalid filename', 400);
     }
-    const filepath = path.join(uploadDir, filename);
+    const filepath = path.resolve(uploadDir, filename);
+    if (!filepath.startsWith(uploadDir + path.sep)) {
+      return createErrorResponse(c, 'Invalid filename', 400);
+    }
     try {
       await stat(filepath);
     } catch {
@@ -94,9 +97,14 @@ uploadsRouter.get('/:filename', async (c) => {
     const ext = path.extname(filepath).toLowerCase();
     const mime = mimeFromExt(ext);
     const buf = await readFile(filepath);
-    return new Response(buf, {
-      headers: { 'Content-Type': mime, 'Cache-Control': 'public, max-age=31536000, immutable' },
-    });
+    const headers: Record<string, string> = {
+      'Content-Type': mime,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    };
+    if (ext === '.svg') {
+      headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+    }
+    return new Response(buf, { headers });
   } catch (err) {
     console.error('Serve upload error', err);
     return createErrorResponse(c, 'Failed to read file', 500);

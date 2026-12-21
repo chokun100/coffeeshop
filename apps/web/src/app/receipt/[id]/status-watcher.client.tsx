@@ -8,7 +8,7 @@ type Status = "pending" | "preparing" | "ready" | "completed" | "cancelled";
 export default function StatusWatcher({
   orderId,
   initialStatus,
-  intervalMs = 3000,
+  intervalMs = 4000,
 }: {
   orderId: number;
   initialStatus: Status;
@@ -30,8 +30,10 @@ export default function StatusWatcher({
 
     async function tick(signal: AbortSignal) {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000";
-        const res = await fetch(`${apiBase}/api/shop/orders/${orderId}`, { cache: "no-store", signal });
+        const res = await fetch(`/api/shop/orders/${orderId}`, {
+          cache: "no-store",
+          signal,
+        });
         if (!res.ok) return;
         const body = await res.json();
         const next: Status | undefined = body?.data?.order?.status;
@@ -47,14 +49,16 @@ export default function StatusWatcher({
           stoppedRef.current = true;
           if (timerRef.current) window.clearInterval(timerRef.current);
         }
-      } catch (_) {}
+      } catch {
+        // ignore transient errors
+      }
     }
 
     const controller = new AbortController();
-    tick(controller.signal);
+    void tick(controller.signal);
     if (!stoppedRef.current) {
       timerRef.current = window.setInterval(() => {
-        tick(controller.signal);
+        void tick(controller.signal);
       }, intervalMs);
     }
     return () => {

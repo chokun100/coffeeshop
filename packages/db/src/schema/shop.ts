@@ -25,6 +25,10 @@ export const shopSettings = pgTable('shop_settings', {
   printFooter: text('print_footer'),
   showNotes: boolean('show_notes').notNull().default(true),
   printToken: boolean('print_token').notNull().default(true),
+  taxRatePercent: integer('tax_rate_percent').notNull().default(7),
+  taxInclusive: boolean('tax_inclusive').notNull().default(true),
+  enableQrMenu: boolean('enable_qr_menu').notNull().default(true),
+  paymentMethods: text('payment_methods').notNull().default('Cash,Card,PromptPay QR'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -83,9 +87,13 @@ export const selectMenuItemSchema = createSelectSchema(menuItems);
 export const orders = pgTable('orders', {
   id: serial('id').primaryKey(),
   customerName: text('customer_name').notNull(),
+  tableName: text('table_name'),
   orderType: orderTypeEnum('order_type').notNull(),
   status: orderStatusEnum('status').default('pending').notNull(),
   totalCents: integer('total_cents').notNull(),
+  isPaid: boolean('is_paid').default(false).notNull(),
+  paymentMethod: text('payment_method'),
+  paidAt: timestamp('paid_at'),
   queueNumber: text('queue_number'),
   userId: text('user_id'), // Optional, for logged-in users
   notes: text('notes'),

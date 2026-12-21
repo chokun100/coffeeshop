@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+const apiTarget = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000";
+
 const nextConfig: NextConfig = {
 	typedRoutes: true,
 	reactCompiler: true,
@@ -7,7 +9,7 @@ const nextConfig: NextConfig = {
 		return [
 			{
 				source: "/api/:path*",
-				destination: "http://localhost:3000/api/:path*",
+				destination: `${apiTarget}/api/:path*`,
 			},
 		];
 	},
