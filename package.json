@@ -25,7 +25,8 @@
     "db:push": "turbo -F @coffeeshop/db db:push",
     "db:studio": "turbo -F @coffeeshop/db db:studio",
     "db:generate": "turbo -F @coffeeshop/db db:generate",
-    "db:migrate": "turbo -F @coffeeshop/db db:migrate"
+    "db:migrate": "turbo -F @coffeeshop/db db:migrate",
+    "db:catalog": "bun packages/db/src/apply-catalog.ts"
   },
   "dependencies": {
     "@auth/core": "^0.34.3",

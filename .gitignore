@@ -48,3 +48,5 @@ coverage
 .cache
 tmp
 temp
+# DB backups (contain password hashes)
+backups/

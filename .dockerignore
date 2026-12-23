@@ -1,0 +1,21 @@
+# Dependencies
+**/node_modules
+
+# Build outputs
+**/.next
+**/dist
+**/.turbo
+
+# Git
+.git
+
+# Environment variables
+**/.env
+**/.env*.local
+
+# Uploads (runtime volume)
+apps/server/uploads
+
+# Logs & misc
+*.log
+.DS_Store

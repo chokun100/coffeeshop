@@ -1,0 +1,46 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: server
+    container_name: coffeeshop-server
+    ports:
+      - "3000:3000"
+    env_file:
+      - apps/server/.env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://coffeeshop:coffeeshop@coffeeshop-postgres:5432/coffeeshop
+      BETTER_AUTH_URL: http://localhost:3000
+      CORS_ORIGIN: http://localhost:3001
+    volumes:
+      - ./apps/server/uploads:/app/apps/server/uploads
+    networks:
+      - coffeeshop
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+      args:
+        NEXT_PUBLIC_SERVER_URL: http://localhost:3000
+        API_PROXY_TARGET: http://server:3000
+    container_name: coffeeshop-web
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SERVER_URL: http://localhost:3000
+      API_PROXY_TARGET: http://server:3000
+    networks:
+      - coffeeshop
+    restart: unless-stopped
+
+networks:
+  coffeeshop:
+    external: true
+    name: coffeeshop-net

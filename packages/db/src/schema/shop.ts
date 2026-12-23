@@ -189,45 +189,7 @@ export type NewOrder = typeof orders.$inferInsert;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type NewOrderItem = typeof orderItems.$inferInsert;
 
-// Seed data
-export const defaultCategories = [
-  { name: 'Espresso', description: 'Rich, concentrated coffee shots', position: 1 },
-  { name: 'Milk', description: 'Espresso with steamed milk and foam', position: 2 },
-  { name: 'Iced', description: 'Chilled coffee over ice', position: 3 },
-  { name: 'Seasonal', description: 'Limited-time holiday specials', position: 4 },
-];
-
-export const defaultMenuItems = [
-  // Espresso-based
-  { name: 'Espresso', description: 'Rich, concentrated shot of coffee.', priceCents: 6000, categoryId: 1, position: 1 },
-  { name: 'Ristretto', description: 'Short, more intense espresso shot.', priceCents: 6500, categoryId: 1, position: 2 },
-  { name: 'Doppio', description: 'Double shot of espresso.', priceCents: 7500, categoryId: 1, position: 3 },
-  { name: 'Americano', description: 'Espresso diluted with hot water.', priceCents: 6500, categoryId: 1, position: 4 },
-  { name: 'Long Black', description: 'Hot water first, topped with espresso.', priceCents: 6500, categoryId: 1, position: 5 },
-  { name: 'Macchiato', description: 'Espresso topped with a small amount of foam.', priceCents: 7000, categoryId: 1, position: 6 },
-
-  // Milk-based
-  { name: 'Latte', description: 'Espresso with steamed milk and light foam.', priceCents: 8500, categoryId: 2, position: 1 },
-  { name: 'Cappuccino', description: 'Equal parts espresso, steamed milk, foam.', priceCents: 8500, categoryId: 2, position: 2 },
-  { name: 'Flat White', description: 'Velvety microfoam over a double espresso.', priceCents: 9000, categoryId: 2, position: 3 },
-  { name: 'Mocha', description: 'Chocolate, steamed milk, espresso.', priceCents: 9500, categoryId: 2, position: 4 },
-  { name: 'Cortado', description: 'Equal parts espresso and warm milk.', priceCents: 8000, categoryId: 2, position: 5 },
-  { name: 'Vanilla Latte', description: 'Latte with vanilla syrup.', priceCents: 9500, categoryId: 2, position: 6 },
-  { name: 'Caramel Latte', description: 'Latte sweetened with caramel.', priceCents: 10000, categoryId: 2, position: 7 },
-  { name: 'Hazelnut Latte', description: 'Latte with hazelnut syrup.', priceCents: 10000, categoryId: 2, position: 8 },
-
-  // Iced
-  { name: 'Iced Americano', description: 'Chilled espresso with cold water over ice.', priceCents: 7000, categoryId: 3, position: 1 },
-  { name: 'Iced Latte', description: 'Chilled espresso with milk over ice.', priceCents: 9500, categoryId: 3, position: 2 },
-  { name: 'Iced Mocha', description: 'Iced latte with chocolate.', priceCents: 10500, categoryId: 3, position: 3 },
-  { name: 'Iced Caramel Macchiato', description: 'Espresso, milk, vanilla, caramel drizzle.', priceCents: 11500, categoryId: 3, position: 4 },
-  { name: 'Nitro Cold Brew', description: 'Cold brew infused with nitrogen for a creamy mouthfeel.', priceCents: 12000, categoryId: 3, position: 5 },
-  { name: 'Cold Brew', description: 'Slow steeped, smooth and refreshing.', priceCents: 9500, categoryId: 3, position: 6 },
-
-  // Seasonal
-  { name: 'Pumpkin Spice Latte', description: 'Latte with pumpkin spice blend.', priceCents: 11500, categoryId: 4, position: 1 },
-  { name: 'Peppermint Mocha', description: 'Chocolate + peppermint with steamed milk.', priceCents: 11500, categoryId: 4, position: 2 },
-  { name: 'Gingerbread Latte', description: 'Warm spices with steamed milk.', priceCents: 11500, categoryId: 4, position: 3 },
-  { name: 'Eggnog Latte', description: 'Holiday classic with eggnog.', priceCents: 12000, categoryId: 4, position: 4 },
-  { name: 'Affogato', description: 'Vanilla gelato drowned in hot espresso.', priceCents: 11000, categoryId: 4, position: 5 },
-];
+export {
+  defaultCategories,
+  defaultMenuItems,
+} from "../catalog";

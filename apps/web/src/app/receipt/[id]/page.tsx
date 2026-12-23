@@ -15,7 +15,10 @@ export default async function ReceiptPage(props: { params: Promise<{ id: string 
   let order: any | null = null;
   let settings: any | null = null;
   try {
-    const apiBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000";
+    const apiBase =
+      process.env.API_PROXY_TARGET ||
+      process.env.NEXT_PUBLIC_SERVER_URL ||
+      "http://localhost:3000";
     const [res, settingsRes] = await Promise.all([
       fetch(`${apiBase}/api/shop/orders/${id}`, { cache: "no-store" }),
       fetch(`${apiBase}/api/shop/settings`, { cache: "no-store" }),
